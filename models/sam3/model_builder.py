@@ -5,7 +5,6 @@ from typing import Optional
 
 import torch
 import torch.nn as nn
-from huggingface_hub import hf_hub_download
 from iopath.common.file_io import g_pathmgr
 from sam3.model.decoder import (
     TransformerDecoder,
@@ -30,11 +29,7 @@ from sam3.model.model_misc import (
 )
 from sam3.model.necks import Sam3DualViTDetNeck
 from sam3.model.position_encoding import PositionEmbeddingSine
-from sam3.model.sam1_task_predictor import SAM3InteractiveImagePredictor
-from sam3.model.sam3_image import Sam3Image, Sam3ImageOnVideoMultiGPU
-from sam3.model.sam3_tracking_predictor import Sam3TrackerPredictor
-from sam3.model.sam3_video_inference import Sam3VideoInferenceWithInstanceInteractivity
-from sam3.model.sam3_video_predictor import Sam3VideoPredictorMultiGPU
+from sam3.model.sam3_image import Sam3Image
 from sam3.model.text_encoder_ve import VETextEncoder
 from sam3.model.tokenizer_ve import SimpleTokenizer
 from sam3.model.vitdet import ViT
@@ -430,13 +425,14 @@ def _create_tracker_transformer():
 
 def build_tracker(
     apply_temporal_disambiguation: bool, with_backbone: bool = False, compile_mode=None
-) -> Sam3TrackerPredictor:
+) -> "Sam3TrackerPredictor":
     """
     Build the SAM3 Tracker module for video tracking.
 
     Returns:
         Sam3TrackerPredictor: Wrapped SAM3 Tracker module
     """
+    from sam3.model.sam3_tracking_predictor import Sam3TrackerPredictor
 
     # Create model components
     maskmem_backbone = _create_tracker_maskmem_backbone()
@@ -611,6 +607,8 @@ def build_sam3_image_model(
     # Create geometry encoder
     input_geometry_encoder = _create_geometry_encoder()
     if enable_inst_interactivity:
+        from sam3.model.sam1_task_predictor import SAM3InteractiveImagePredictor
+
         sam3_pvs_base = build_tracker(apply_temporal_disambiguation=False)
         inst_predictor = SAM3InteractiveImagePredictor(sam3_pvs_base)
     else:
@@ -638,6 +636,8 @@ def build_sam3_image_model(
 
 
 def download_ckpt_from_hf():
+    from huggingface_hub import hf_hub_download
+
     SAM3_MODEL_ID = "facebook/sam3"
     SAM3_CKPT_NAME = "sam3.pt"
     SAM3_CFG_NAME = "config.json"
@@ -656,7 +656,7 @@ def build_sam3_video_model(
     apply_temporal_disambiguation: bool = True,
     device="cuda" if torch.cuda.is_available() else "cpu",
     compile=False,
-) -> Sam3VideoInferenceWithInstanceInteractivity:
+) -> "Sam3VideoInferenceWithInstanceInteractivity":
     """
     Build SAM3 dense tracking model.
 
@@ -671,6 +671,11 @@ def build_sam3_video_model(
         bpe_path = os.path.join(
             os.path.dirname(__file__), "..", "assets", "bpe_simple_vocab_16e6.txt.gz"
         )
+
+    from sam3.model.sam3_image import Sam3ImageOnVideoMultiGPU
+    from sam3.model.sam3_video_inference import (
+        Sam3VideoInferenceWithInstanceInteractivity,
+    )
 
     # Build Tracker module
     tracker = build_tracker(apply_temporal_disambiguation=apply_temporal_disambiguation)
@@ -788,6 +793,8 @@ def build_sam3_video_model(
 
 
 def build_sam3_video_predictor(*model_args, gpus_to_use=None, **model_kwargs):
+    from sam3.model.sam3_video_predictor import Sam3VideoPredictorMultiGPU
+
     return Sam3VideoPredictorMultiGPU(
         *model_args, gpus_to_use=gpus_to_use, **model_kwargs
     )

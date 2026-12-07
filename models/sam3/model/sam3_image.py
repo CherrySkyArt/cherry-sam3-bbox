@@ -9,11 +9,7 @@ import torch
 
 from sam3.model.model_misc import SAM3Output
 
-from sam3.model.sam1_task_predictor import SAM3InteractiveImagePredictor
 from sam3.model.vl_combiner import SAM3VLBackbone
-from sam3.perflib.nms import nms_masks
-
-from sam3.train.data.collator import BatchedDatapoint
 
 from .act_ckpt_utils import activation_ckpt_wrapper
 
@@ -57,7 +53,7 @@ class Sam3Image(torch.nn.Module):
         detach_presence_in_joint_score: bool = False,  # only relevant if using presence token/score
         separate_scorer_for_instance: bool = False,
         num_interactive_steps_val: int = 0,
-        inst_interactive_predictor: SAM3InteractiveImagePredictor = None,
+        inst_interactive_predictor: "SAM3InteractiveImagePredictor" = None,
         **kwargs,
     ):
         super().__init__()
@@ -527,7 +523,7 @@ class Sam3Image(torch.nn.Module):
         )
         return geometric_prompt
 
-    def forward(self, input: BatchedDatapoint):
+    def forward(self, input: "BatchedDatapoint"):
         device = self.device
         backbone_out = {"img_batch_all_stages": input.img_batch}
         backbone_out.update(self.backbone.forward_image(input.img_batch))
@@ -814,6 +810,8 @@ class Sam3ImageOnVideoMultiGPU(Sam3Image):
                 geometric_prompt=geometric_prompt,
             )
         if run_nms:
+            from sam3.perflib.nms import nms_masks
+
             with torch.profiler.record_function("nms_masks"):
                 # run NMS as a post-processing step on top of the detection outputs
                 assert nms_prob_thresh is not None and nms_iou_thresh is not None
